@@ -12,7 +12,7 @@ export async function GET() {
     {
       status: "ok",
       service: "turkify",
-      version: "1.2.9",
+      version: "1.3.0",
       timestamp: new Date().toISOString(),
       database: {
         active: dbResult.ok,

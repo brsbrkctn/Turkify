@@ -55,12 +55,12 @@ export async function GET(
     }
 
     // Differentiated edge CDN caching:
-    // Movies (static): 24h client, 3 days CDN edge (259200s), 24h stale-while-revalidate
-    // Series (ongoing weekly episodes): 1h client, 4 hours CDN edge (14400s), 1h stale-while-revalidate
+    // Movies (static): 24h client, 7 days CDN edge (604800s), 24h stale-while-revalidate
+    // Series (ongoing weekly episodes): 1h client, 12 hours CDN edge (43200s), 1h stale-while-revalidate
     const cacheControlHeader =
       type === "series"
-        ? "public, max-age=3600, s-maxage=14400, stale-while-revalidate=3600"
-        : "public, max-age=86400, s-maxage=259200, stale-while-revalidate=86400";
+        ? "public, max-age=3600, s-maxage=43200, stale-while-revalidate=3600"
+        : "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400";
 
     return NextResponse.json(result, {
       headers: {

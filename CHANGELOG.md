@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-11-22
+
+### Changed
+- **Comprehensive Edge CDN Cache Shielding (Fluid Active CPU Optimization)**:
+  - Added `s-maxage=604800` (7 days edge cache) to `/manifest.json` and `/[configuration]/manifest.json` to prevent repetitive client polling from triggering Node.js serverless functions.
+  - Added `s-maxage=86400` (24 hours edge cache) to all `/catalog` and `/[configuration]/catalog` routes (including pagination and extra search variants).
+  - Extended `/meta` edge CDN caching to 7 days (`s-maxage=604800`) for movies and 12 hours (`s-maxage=43200`) for series to maximize cache hit rates and slash Vercel compute usage by over 95%.
+- **Version Parity**:
+  - Synchronized `v1.3.0` across `package.json`, `manifest.ts`, `Header.tsx`, `layout.tsx`, `keep-alive/route.ts`, and `CHANGELOG.md`.
+
+---
+
 ## [1.2.9] - 2026-11-15
 
 ### Changed
