@@ -3,7 +3,10 @@
  * Fetches verified Turkish synopses, episode titles, overviews, and full cast with photos.
  */
 
+import { fetchWithTimeout } from "./http";
+
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+const TMDB_TIMEOUT_MS = 5000;
 
 export interface TMDBCastMember {
   name: string;
@@ -33,7 +36,7 @@ export async function fetchTMDBMeta(
     const cleanId = imdbId.replace(/\.json$/, "").trim().split(":")[0];
     const findUrl = `${TMDB_BASE_URL}/find/${encodeURIComponent(cleanId)}?external_source=imdb_id&language=tr-TR&api_key=${apiKey}`;
 
-    const res = await fetch(findUrl, { next: { revalidate: 86400 } });
+    const res = await fetchWithTimeout(findUrl, { next: { revalidate: 86400 } }, TMDB_TIMEOUT_MS);
     if (!res.ok) return null;
 
     const data = await res.json();
@@ -44,9 +47,10 @@ export async function fetchTMDBMeta(
 
       let cast: TMDBCastMember[] = [];
       try {
-        const creditsRes = await fetch(
+        const creditsRes = await fetchWithTimeout(
           `${TMDB_BASE_URL}/movie/${tmdbId}/credits?language=tr-TR&api_key=${apiKey}`,
-          { next: { revalidate: 86400 } }
+          { next: { revalidate: 86400 } },
+          TMDB_TIMEOUT_MS
         );
         if (creditsRes.ok) {
           const creditsData = await creditsRes.json();
@@ -83,9 +87,10 @@ export async function fetchTMDBMeta(
 
       let cast: TMDBCastMember[] = [];
       try {
-        const creditsRes = await fetch(
+        const creditsRes = await fetchWithTimeout(
           `${TMDB_BASE_URL}/tv/${tmdbId}/credits?language=tr-TR&api_key=${apiKey}`,
-          { next: { revalidate: 86400 } }
+          { next: { revalidate: 86400 } },
+          TMDB_TIMEOUT_MS
         );
         if (creditsRes.ok) {
           const creditsData = await creditsRes.json();
@@ -136,7 +141,7 @@ export async function fetchTMDBSeasonEpisodes(
 
   try {
     const url = `${TMDB_BASE_URL}/tv/${tmdbId}/season/${seasonNumber}?language=tr-TR&api_key=${apiKey}`;
-    const res = await fetch(url, { next: { revalidate: 86400 } });
+    const res = await fetchWithTimeout(url, { next: { revalidate: 86400 } }, TMDB_TIMEOUT_MS);
     if (!res.ok) return map;
 
     const data = await res.json();
@@ -185,7 +190,7 @@ export async function searchTMDB(
       query.trim()
     )}&language=tr-TR&api_key=${apiKey}`;
 
-    const res = await fetch(url, { next: { revalidate: 3600 } });
+    const res = await fetchWithTimeout(url, { next: { revalidate: 3600 } }, TMDB_TIMEOUT_MS);
     if (!res.ok) return [];
 
     const data = await res.json();
@@ -196,7 +201,7 @@ export async function searchTMDB(
       topResults.map(async (item: any) => {
         try {
           const extUrl = `${TMDB_BASE_URL}/${endpoint}/${item.id}/external_ids?api_key=${apiKey}`;
-          const extRes = await fetch(extUrl, { next: { revalidate: 86400 } });
+          const extRes = await fetchWithTimeout(extUrl, { next: { revalidate: 86400 } }, TMDB_TIMEOUT_MS);
           if (!extRes.ok) return null;
           const extData = await extRes.json();
           if (!extData.imdb_id || !extData.imdb_id.startsWith("tt")) return null;

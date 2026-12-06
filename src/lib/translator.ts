@@ -7,6 +7,8 @@
 const MAX_TRANSLATION_CACHE_SIZE = 2500;
 const inMemoryCache = new Map<string, string>();
 const DELIMITER = "\n[[[TR_SEP]]]\n";
+const BATCH_FALLBACK_BUDGET_MS = 12000;
+const BATCH_FALLBACK_CONCURRENCY = 4;
 
 // Google GTX Circuit Breaker State (trips on 429 or timeouts to prevent cascading 60s+ freezes)
 let googleGtxCooloffUntil = 0;
@@ -142,25 +144,24 @@ export async function batchTranslate(
     chunks.push(currentChunk);
   }
 
-  // Process chunks sequentially with short pause to avoid rate limits
+  const fallbackDeadline = Date.now() + BATCH_FALLBACK_BUDGET_MS;
+
+  // Process chunks sequentially with bounded fallback budget to prevent 300s Lambda timeouts
   for (const chunk of chunks) {
-    // If circuit breaker is active, skip Google chunking and translate directly via fallback
+    // If circuit breaker is active, translate via bounded-concurrency fallback within time budget
     if (!isGoogleGtxAvailable()) {
-      for (const item of chunk) {
-        const tr = await translateText(item.text, targetLang, sourceLang);
-        results[item.index] = tr;
-      }
+      await translateChunkFallback(chunk, results, targetLang, sourceLang, fallbackDeadline);
       continue;
     }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
 
     try {
       const combinedText = chunk.map((c) => c.text).join(DELIMITER);
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sourceLang}&tl=${targetLang}&dt=t&q=${encodeURIComponent(
         combinedText
       )}`;
-
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 7000);
 
       const response = await fetch(url, {
         signal: controller.signal,
@@ -170,7 +171,6 @@ export async function batchTranslate(
           Accept: "*/*",
         },
       });
-      clearTimeout(timeoutId);
 
       if (response.ok) {
         const data = await response.json();
@@ -193,26 +193,57 @@ export async function batchTranslate(
         }
       }
 
-      // If delimiter parsing failed or non-200, fallback to individual translation for this chunk
-      console.warn("[Translator] Batch delimiter split mismatch or non-200, falling back to individual...");
-      for (const item of chunk) {
-        const tr = await translateText(item.text, targetLang, sourceLang);
-        results[item.index] = tr;
-      }
+      // If delimiter parsing failed or non-200, fallback with concurrency and time budget
+      console.warn("[Translator] Batch delimiter split mismatch or non-200, falling back with time budget...");
+      await translateChunkFallback(chunk, results, targetLang, sourceLang, fallbackDeadline);
     } catch (err: any) {
       const msg = err?.message || String(err);
       if (msg.includes("429") || msg.includes("503") || err?.name === "AbortError") {
         tripGoogleGtxCircuitBreaker(msg);
       }
-      console.warn("[Translator] Batch chunk error, falling back to individual:", msg);
-      for (const item of chunk) {
-        const tr = await translateText(item.text, targetLang, sourceLang);
-        results[item.index] = tr;
-      }
+      console.warn("[Translator] Batch chunk error, falling back with time budget:", msg);
+      await translateChunkFallback(chunk, results, targetLang, sourceLang, fallbackDeadline);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
   return results;
+}
+
+/**
+ * Runs fallback translation on a chunk with bounded concurrency and a shared deadline
+ * so large episode lists cannot trigger serverless function timeouts.
+ */
+async function translateChunkFallback(
+  chunk: { index: number; text: string }[],
+  results: string[],
+  targetLang: string,
+  sourceLang: string,
+  deadlineMs: number
+): Promise<void> {
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < chunk.length) {
+      const item = chunk[cursor++];
+      if (Date.now() > deadlineMs) {
+        results[item.index] = item.text;
+        continue;
+      }
+      try {
+        results[item.index] = await translateText(item.text, targetLang, sourceLang);
+      } catch {
+        results[item.index] = item.text;
+      }
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(BATCH_FALLBACK_CONCURRENCY, chunk.length) },
+    () => worker()
+  );
+  await Promise.all(workers);
 }
 
 /**
@@ -236,7 +267,7 @@ async function translateWithGoogleGtx(
   )}`;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 6000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
 
   try {
     const response = await fetch(url, {
@@ -325,7 +356,7 @@ async function translateSingleMyMemory(text: string, targetLang: string): Promis
   )}&langpair=en|${targetLang}${emailParam}`;
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 6000);
+  const timeoutId = setTimeout(() => controller.abort(), 4000);
 
   try {
     const response = await fetch(url, {

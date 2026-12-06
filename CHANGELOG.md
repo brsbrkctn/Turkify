@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.1] - 2026-12-06
+
+### Fixed
+- **P0 Serverless Timeout Guard (`translator.ts`, `tmdb.ts`, `catalog.ts`, `supabase.ts`, `http.ts`)**:
+  - Replaced unbounded external `fetch` calls across TMDB (`find`, `credits`, `season`, `search`, `external_ids`) and Cinemeta catalog lookups with strict 5-second `AbortController` timeouts via shared `fetchWithTimeout`.
+  - Added a 2.5-second timeout guard on `getCachedMeta` Supabase lookups to prevent stalled socket hangs.
+  - Added bounded concurrency (`4`) and a 12-second total time budget to `batchTranslate` fallback paths when Google GTX circuit breaker is active, eliminating 300-second Lambda timeout cascades.
+- **P0 Edge CDN Cache Efficiency & Deduplication (`meta-route.ts`, `meta-processor.ts`)**:
+  - Consolidated `/meta` and `/[configuration]/meta` handlers into a shared `handleMetaRequest` module.
+  - Added 24-hour Edge CDN caching (`s-maxage=86400`) for invalid/non-IMDb IDs (`ctmdb.*`, `tmdb:*`, numeric IDs) and 5-minute caching (`s-maxage=300`) for transient empty Cinemeta lookups instead of `no-store`.
+  - Eliminated redundant duplicate `getCachedMeta` Supabase reads on cold misses in `meta-processor.ts`.
+- **P1 Keep-Alive & Header Integrity (`api/keep-alive`, `api/health`, `next.config.mjs`)**:
+  - Updated `/api/keep-alive` and `/api/health` to return HTTP `503` when Supabase is unreachable instead of misleading `200`, added optional `CRON_SECRET` Bearer verification on `/api/keep-alive`, and added 60-second Edge caching on `/api/health`.
+  - Removed the blanket `Cache-Control: max-age=86400` header from `next.config.mjs` `/:path*` so page-level ISR revalidation (`revalidate = 3600`) takes effect as designed.
+- **Version Parity**:
+  - Synchronized `v1.3.1` across `package.json`, `manifest.ts`, `Header.tsx`, `layout.tsx`, `keep-alive/route.ts`, `health/route.ts`, and `CHANGELOG.md`.
+
+---
+
 ## [1.3.0] - 2026-11-22
 
 ### Changed

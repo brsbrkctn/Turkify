@@ -82,7 +82,7 @@ const softwareSchema = {
     "Stremio ve Nuvio için film, dizi ve bölüm açıklamalarını otomatik Türkçe'ye çevirip yüksek hızda sunan açık kaynak eklenti.",
   url: "https://turkify-addon.vercel.app",
   image: "https://turkify-addon.vercel.app/logo.png",
-  softwareVersion: "1.3.0",
+  softwareVersion: "1.3.1",
   author: {
     "@type": "Person",
     name: "Barış Berke Çetin",

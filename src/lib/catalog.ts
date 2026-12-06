@@ -2,6 +2,7 @@ import { translateGenres } from "./genres";
 import { batchTranslate } from "./translator";
 import { getCachedMeta } from "./supabase";
 import { fetchTMDBMeta, searchTMDB } from "./tmdb";
+import { fetchWithTimeout } from "./http";
 import { AddonConfig } from "./types";
 
 const CINEMETA_URL = "https://v3-cinemeta.strem.io";
@@ -52,10 +53,14 @@ export async function getTranslatedCatalog(
       url = `${CINEMETA_URL}/catalog/${type}/top${skipParam}.json`;
     }
 
-    const res = await fetch(url, {
-      next: { revalidate: 3600 },
-      headers: { Accept: "application/json" },
-    });
+    const res = await fetchWithTimeout(
+      url,
+      {
+        next: { revalidate: 3600 },
+        headers: { Accept: "application/json" },
+      },
+      5000
+    );
 
     if (!res.ok) {
       return { metas: [] };

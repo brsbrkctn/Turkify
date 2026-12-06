@@ -66,8 +66,10 @@ export async function getTranslatedMetadata(
 
   // 2. Fast cache check: if movie is already cached with verified TMDB Turkish data, return immediately without hitting TMDB API
   let cached: CachedMetadata | null = null;
+  let cacheChecked = false;
   try {
     cached = await getCachedMeta(cleanId);
+    cacheChecked = true;
     if (
       type === "movie" &&
       cached &&
@@ -123,7 +125,7 @@ export async function getTranslatedMetadata(
 
   // 4. Check existing Supabase cache for translation merging / series episode processing
   try {
-    if (!cached) {
+    if (!cached && !cacheChecked) {
       cached = await getCachedMeta(cleanId);
     }
     if (cached) {

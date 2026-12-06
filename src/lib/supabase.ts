@@ -75,11 +75,18 @@ export async function getCachedMeta(id: string): Promise<CachedMetadata | null> 
   if (!client) return null;
 
   try {
-    const { data, error } = await client
+    const queryPromise = client
       .from("translated_meta")
       .select("*")
       .eq("id", cleanId)
       .maybeSingle();
+
+    const { data, error } = await Promise.race([
+      queryPromise,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Supabase cache lookup timeout")), 2500)
+      ),
+    ]);
 
     if (error) {
       console.warn(`[Supabase] Query error for ${cleanId}:`, error.message);
