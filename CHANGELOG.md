@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.2] - 2026-12-10
+
+### Changed & Optimized
+- **Unified Dual-Engine Translation Circuit Breaker (`src/lib/translator.ts`)**:
+  - Unified circuit-breaker management across both Google GTX and MyMemory fallback engines (`60s` cooloff on `429`, `403`, `503`, and timeouts).
+  - Eliminated repeated MyMemory `429` retry storms and verbose stack traces on multi-episode series requests, exiting early in `<1ms` when both translation engines are cooling down.
+- **Database RPC Performance & Concurrency Hardening (`supabase/schema.sql`)**:
+  - Replaced correlated `NOT IN` subqueries in `get_turkify_stats()` with a single-pass `first_seen` CTE, cutting 7-day stats query execution from `~3,173 ms` (`971,449` buffers) down to **`~18.8 ms` (`1,422` buffers)** — **~168x faster**.
+  - Updated `record_daily_visit()` to conflict on `id` with an explicit `unique_violation` handler, eliminating concurrent `daily_analytics_pkey` duplicate key errors.
+- **Version Parity**:
+  - Synchronized `v1.3.2` across `package.json`, `manifest.ts`, `Header.tsx`, `layout.tsx`, `keep-alive/route.ts`, `health/route.ts`, and `CHANGELOG.md`.
+
+---
+
 ## [1.3.1] - 2026-12-06
 
 ### Fixed

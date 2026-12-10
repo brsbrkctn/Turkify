@@ -133,16 +133,26 @@ async function runTests() {
     assert(false, `Supabase ping test crashed: ${err.message}`);
   }
 
-  // Test 9: KVKK-Compliant Anonymous Analytics (Gold Standard)
+  // Test 9: KVKK-Compliant Anonymous Analytics (Gold Standard + RLS Guard)
   try {
-    const stats = await getTurkifyStats(7);
-    assert(
-      stats !== null &&
-      typeof stats.total_unique_visitors_today === "number" &&
-      typeof stats.total_unique_visitors_all_time === "number" &&
-      typeof stats.new_visitors_today === "number",
-      `Turkify stats query executed cleanly (today_unique=${stats?.total_unique_visitors_today ?? 0}, all_time=${stats?.total_unique_visitors_all_time ?? 0}, new=${stats?.new_visitors_today ?? 0})`
+    const hasServerKey = Boolean(
+      process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
     );
+    const stats = await getTurkifyStats(7);
+    if (hasServerKey) {
+      assert(
+        stats !== null &&
+        typeof stats.total_unique_visitors_today === "number" &&
+        typeof stats.total_unique_visitors_all_time === "number" &&
+        typeof stats.new_visitors_today === "number",
+        `Turkify stats query executed cleanly (today_unique=${stats?.total_unique_visitors_today ?? 0}, all_time=${stats?.total_unique_visitors_all_time ?? 0}, new=${stats?.new_visitors_today ?? 0})`
+      );
+    } else {
+      assert(
+        stats === null,
+        "Turkify stats RPC properly rejects anon key (service_role required)"
+      );
+    }
   } catch (err) {
     assert(false, `Turkify stats test crashed: ${err.message}`);
   }

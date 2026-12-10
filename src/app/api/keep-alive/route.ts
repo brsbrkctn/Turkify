@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     {
       status: isHealthy ? "ok" : "error",
       service: "turkify",
-      version: "1.3.1",
+      version: "1.3.2",
       timestamp: new Date().toISOString(),
       database: {
         active: dbResult.ok,

@@ -10,17 +10,33 @@ const DELIMITER = "\n[[[TR_SEP]]]\n";
 const BATCH_FALLBACK_BUDGET_MS = 12000;
 const BATCH_FALLBACK_CONCURRENCY = 4;
 
-// Google GTX Circuit Breaker State (trips on 429 or timeouts to prevent cascading 60s+ freezes)
-let googleGtxCooloffUntil = 0;
-const CIRCUIT_BREAKER_DURATION_MS = 60 * 1000; // 60 seconds cool-down
+type TranslationEngine = "google" | "mymemory";
+
+// Unified circuit breaker state per translation engine (trips on 429/503/timeouts to avoid CPU burn)
+const CIRCUIT_BREAKER_DURATION_MS = 60 * 1000;
+const engineCooloffUntil: Record<TranslationEngine, number> = {
+  google: 0,
+  mymemory: 0,
+};
+
+export function isEngineAvailable(engine: TranslationEngine): boolean {
+  return Date.now() > engineCooloffUntil[engine];
+}
+
+export function tripCircuitBreaker(engine: TranslationEngine, reason: string): void {
+  const wasAvailable = isEngineAvailable(engine);
+  engineCooloffUntil[engine] = Date.now() + CIRCUIT_BREAKER_DURATION_MS;
+  if (wasAvailable) {
+    console.warn(`[Translator] ${engine} circuit breaker tripped (${reason}). Bypassing for 60s.`);
+  }
+}
 
 export function isGoogleGtxAvailable(): boolean {
-  return Date.now() > googleGtxCooloffUntil;
+  return isEngineAvailable("google");
 }
 
 export function tripGoogleGtxCircuitBreaker(reason: string): void {
-  googleGtxCooloffUntil = Date.now() + CIRCUIT_BREAKER_DURATION_MS;
-  console.warn(`[Translator] Google GTX circuit breaker tripped (${reason}). Bypassing Google for 60s.`);
+  tripCircuitBreaker("google", reason);
 }
 
 /**
@@ -72,15 +88,18 @@ export async function translateText(
     }
   }
 
-  // 2. Secondary fallback engine: MyMemory API
-  try {
-    const translated = await translateWithMyMemory(trimmed, targetLang);
-    if (translated && translated.trim().length > 0) {
-      setTranslationCache(cacheKey, translated);
-      return translated;
+  // 2. Secondary fallback engine: MyMemory API (only if circuit breaker is healthy)
+  if (isEngineAvailable("mymemory")) {
+    try {
+      const translated = await translateWithMyMemory(trimmed, targetLang);
+      if (translated && translated.trim().length > 0) {
+        setTranslationCache(cacheKey, translated);
+        return translated;
+      }
+    } catch (err: any) {
+      const msg = err?.message || String(err);
+      console.warn(`[Translator] MyMemory fallback skipped (${msg})`);
     }
-  } catch (err) {
-    console.warn("[Translator] MyMemory fallback failed:", err);
   }
 
   // 3. Last resort: Return original text gracefully
@@ -222,12 +241,22 @@ async function translateChunkFallback(
   sourceLang: string,
   deadlineMs: number
 ): Promise<void> {
+  if (!isEngineAvailable("google") && !isEngineAvailable("mymemory")) {
+    for (const item of chunk) {
+      results[item.index] = item.text;
+    }
+    return;
+  }
+
   let cursor = 0;
 
   async function worker() {
     while (cursor < chunk.length) {
       const item = chunk[cursor++];
-      if (Date.now() > deadlineMs) {
+      if (
+        Date.now() > deadlineMs ||
+        (!isEngineAvailable("google") && !isEngineAvailable("mymemory"))
+      ) {
         results[item.index] = item.text;
         continue;
       }
@@ -327,17 +356,25 @@ export async function translateWithMyMemory(
   const trimmed = text?.trim();
   if (!trimmed) return text || "";
 
+  if (!isEngineAvailable("mymemory")) {
+    return trimmed;
+  }
+
   // If text exceeds safe threshold, split into semantic chunks and translate sequentially
   if (trimmed.length > 450) {
     const chunks = splitIntoChunks(trimmed, 450);
     const translatedChunks: string[] = [];
 
     for (const chunk of chunks) {
+      if (!isEngineAvailable("mymemory")) {
+        translatedChunks.push(chunk);
+        continue;
+      }
       try {
         const tr = await translateSingleMyMemory(chunk, targetLang);
         translatedChunks.push(tr);
-      } catch (err) {
-        console.warn("[Translator] MyMemory chunk fallback note:", err);
+      } catch (err: any) {
+        console.warn(`[Translator] MyMemory chunk skipped (${err?.message || err})`);
         translatedChunks.push(chunk);
       }
     }
@@ -364,12 +401,22 @@ async function translateSingleMyMemory(text: string, targetLang: string): Promis
       headers: { Accept: "application/json" },
     });
 
-    if (!response.ok) throw new Error(`MyMemory returned ${response.status}`);
+    if (!response.ok) {
+      if (response.status === 429 || response.status === 403 || response.status === 503) {
+        tripCircuitBreaker("mymemory", `HTTP ${response.status}`);
+      }
+      throw new Error(`MyMemory returned ${response.status}`);
+    }
     const data = await response.json();
     if (data?.responseData?.translatedText) {
       return decodeHtmlEntities(data.responseData.translatedText);
     }
     throw new Error("No translation returned by MyMemory");
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      tripCircuitBreaker("mymemory", "Timeout");
+    }
+    throw err;
   } finally {
     clearTimeout(timeoutId);
   }

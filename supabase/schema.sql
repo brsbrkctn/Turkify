@@ -81,15 +81,23 @@ DECLARE
 BEGIN
     INSERT INTO public.daily_analytics (id, date, visitor_hash, client_type, country, city, request_count, first_seen_at, last_seen_at)
     VALUES (v_id, v_today, p_visitor_hash, p_client_type, p_country, p_city, 1, NOW(), NOW())
-    ON CONFLICT (date, visitor_hash, client_type)
+    ON CONFLICT (id)
     DO UPDATE SET
         request_count = public.daily_analytics.request_count + 1,
         last_seen_at = NOW(),
         city = CASE WHEN public.daily_analytics.city = '' AND p_city <> '' THEN p_city ELSE public.daily_analytics.city END;
+EXCEPTION
+    WHEN unique_violation THEN
+        UPDATE public.daily_analytics
+        SET
+            request_count = public.daily_analytics.request_count + 1,
+            last_seen_at = NOW(),
+            city = CASE WHEN public.daily_analytics.city = '' AND p_city <> '' THEN p_city ELSE public.daily_analytics.city END
+        WHERE date = v_today AND visitor_hash = p_visitor_hash AND client_type = p_client_type;
 END;
 $$;
 
--- İstatistik Çekme Fonksiyonu (Altın Standart: Yeni vs Sadık Kullanıcı, Şehir Sıralaması, Tüm Zamanlar)
+-- İstatistik Çekme Fonksiyonu (Tek Geçişli CTE Optimizasyonu: Yeni vs Sadık Kullanıcı, Şehir Sıralaması, Tüm Zamanlar)
 CREATE OR REPLACE FUNCTION public.get_turkify_stats(p_days INT DEFAULT 7)
 RETURNS JSON
 LANGUAGE plpgsql
@@ -99,53 +107,42 @@ DECLARE
     result JSON;
     v_today DATE := (NOW() AT TIME ZONE 'Europe/Istanbul')::DATE;
 BEGIN
+    WITH first_seen AS (
+        SELECT visitor_hash, MIN(date) AS first_date
+        FROM public.daily_analytics
+        GROUP BY visitor_hash
+    ),
+    today_rows AS (
+        SELECT da.visitor_hash, da.client_type, da.country, da.city, da.request_count, fs.first_date
+        FROM public.daily_analytics da
+        JOIN first_seen fs ON fs.visitor_hash = da.visitor_hash
+        WHERE da.date = v_today
+    ),
+    recent_rows AS (
+        SELECT da.date, da.visitor_hash, da.request_count, fs.first_date
+        FROM public.daily_analytics da
+        JOIN first_seen fs ON fs.visitor_hash = da.visitor_hash
+        WHERE da.date >= (v_today - (p_days - 1)) AND da.date <= v_today
+    )
     SELECT json_build_object(
-        'total_unique_visitors_all_time', (
-            SELECT COUNT(DISTINCT visitor_hash) FROM public.daily_analytics
-        ),
-        'total_requests_all_time', (
-            SELECT COALESCE(SUM(request_count), 0) FROM public.daily_analytics
-        ),
-        'total_unique_visitors_today', (
-            SELECT COUNT(DISTINCT visitor_hash) FROM public.daily_analytics WHERE date = v_today
-        ),
-        'new_visitors_today', (
-            SELECT COUNT(DISTINCT visitor_hash) 
-            FROM public.daily_analytics 
-            WHERE date = v_today 
-              AND visitor_hash NOT IN (
-                SELECT DISTINCT visitor_hash 
-                FROM public.daily_analytics 
-                WHERE date < v_today
-              )
-        ),
-        'returning_visitors_today', (
-            SELECT COUNT(DISTINCT visitor_hash) 
-            FROM public.daily_analytics 
-            WHERE date = v_today 
-              AND visitor_hash IN (
-                SELECT DISTINCT visitor_hash 
-                FROM public.daily_analytics 
-                WHERE date < v_today
-              )
-        ),
-        'total_requests_today', (
-            SELECT COALESCE(SUM(request_count), 0) FROM public.daily_analytics WHERE date = v_today
-        ),
+        'total_unique_visitors_all_time', (SELECT COUNT(*) FROM first_seen),
+        'total_requests_all_time', (SELECT COALESCE(SUM(request_count), 0) FROM public.daily_analytics),
+        'total_unique_visitors_today', (SELECT COUNT(DISTINCT visitor_hash) FROM today_rows),
+        'new_visitors_today', (SELECT COUNT(DISTINCT visitor_hash) FROM today_rows WHERE first_date = v_today),
+        'returning_visitors_today', (SELECT COUNT(DISTINCT visitor_hash) FROM today_rows WHERE first_date < v_today),
+        'total_requests_today', (SELECT COALESCE(SUM(request_count), 0) FROM today_rows),
         'platforms_today', (
             SELECT COALESCE(json_object_agg(client_type, count), '{}'::json) FROM (
-                SELECT client_type, COUNT(DISTINCT visitor_hash) as count
-                FROM public.daily_analytics
-                WHERE date = v_today
+                SELECT client_type, COUNT(DISTINCT visitor_hash) AS count
+                FROM today_rows
                 GROUP BY client_type
                 ORDER BY count DESC
             ) s
         ),
         'countries_today', (
             SELECT COALESCE(json_object_agg(country, count), '{}'::json) FROM (
-                SELECT COALESCE(country, 'Unknown') as country, COUNT(DISTINCT visitor_hash) as count
-                FROM public.daily_analytics
-                WHERE date = v_today
+                SELECT COALESCE(country, 'Unknown') AS country, COUNT(DISTINCT visitor_hash) AS count
+                FROM today_rows
                 GROUP BY country
                 ORDER BY count DESC
                 LIMIT 5
@@ -154,12 +151,11 @@ BEGIN
         'top_cities_today', (
             SELECT COALESCE(json_agg(city_stat), '[]'::json) FROM (
                 SELECT 
-                    COALESCE(NULLIF(city, ''), 'Bilinmiyor') as city,
+                    COALESCE(NULLIF(city, ''), 'Bilinmiyor') AS city,
                     country,
-                    COUNT(DISTINCT visitor_hash) as users,
-                    SUM(request_count) as requests
-                FROM public.daily_analytics
-                WHERE date = v_today
+                    COUNT(DISTINCT visitor_hash) AS users,
+                    SUM(request_count) AS requests
+                FROM today_rows
                 GROUP BY city, country
                 ORDER BY requests DESC
                 LIMIT 10
@@ -168,22 +164,18 @@ BEGIN
         'recent_days', (
             SELECT COALESCE(json_agg(day_stat), '[]'::json) FROM (
                 SELECT
-                    d.day_date as date,
-                    COUNT(DISTINCT da.visitor_hash) as unique_visitors,
-                    COUNT(DISTINCT CASE WHEN da.visitor_hash NOT IN (
-                        SELECT prev.visitor_hash FROM public.daily_analytics prev WHERE prev.date < d.day_date
-                    ) THEN da.visitor_hash END) as new_visitors,
-                    COUNT(DISTINCT CASE WHEN da.visitor_hash IN (
-                        SELECT prev.visitor_hash FROM public.daily_analytics prev WHERE prev.date < d.day_date
-                    ) THEN da.visitor_hash END) as returning_visitors,
-                    COALESCE(SUM(da.request_count), 0) as total_requests
+                    d.day_date AS date,
+                    COUNT(DISTINCT rr.visitor_hash) AS unique_visitors,
+                    COUNT(DISTINCT CASE WHEN rr.first_date = d.day_date THEN rr.visitor_hash END) AS new_visitors,
+                    COUNT(DISTINCT CASE WHEN rr.first_date < d.day_date THEN rr.visitor_hash END) AS returning_visitors,
+                    COALESCE(SUM(rr.request_count), 0) AS total_requests
                 FROM (
-                    SELECT (v_today - i)::DATE as day_date
+                    SELECT (v_today - i)::DATE AS day_date
                     FROM generate_series(0, p_days - 1) i
                 ) d
-                LEFT JOIN public.daily_analytics da ON da.date = d.day_date
+                LEFT JOIN recent_rows rr ON rr.date = d.day_date
                 GROUP BY d.day_date
-                HAVING COUNT(DISTINCT da.visitor_hash) > 0 OR SUM(da.request_count) > 0
+                HAVING COUNT(DISTINCT rr.visitor_hash) > 0 OR SUM(rr.request_count) > 0
                 ORDER BY d.day_date DESC
             ) day_stat
         )
