@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.0] - 2026-12-21
+
+### Changed — Ghost Bridge v2 (Zero-CPU Static Vercel + Cloudflare Workers API)
+- **Zero-Compute Static Frontend (`next.config.mjs`, `vercel.json`, `src/app/`)**:
+  - Converted the Next.js frontend into a 100% static export (`output: "export"`) with zero Vercel Serverless Functions, zero Fluid Active CPU consumption, and zero Vercel Cron usage.
+  - Added `vercel.json` Edge `rewrites` routing all Stremio/Nuvio addon endpoints (`/manifest.json`, `/catalog/*`, `/meta/*`, `/:config/*`, `/api/*`) transparently to the dedicated Cloudflare Workers API engine (`https://turkify-api.berkecetin.workers.dev`), preserving existing user addon URLs (`https://turkify-addon.vercel.app`) seamlessly.
+  - Added client-side path extraction in `Configurator.tsx` so `/:config/configure` gear-icon deep links hydrate user settings directly on static `/configure.html`.
+- **Offloaded Backend Engine (`turkify-api-worker`)**:
+  - Migrated metadata, catalog, translation, and KVKK-compliant analytics processing to a dedicated, zero-dependency Cloudflare Worker (`~13 KB` gzipped, `1ms` startup, `100,000 req/day` free tier).
+  - Eliminated all three `O(N^2)` episode lookup loops (`O(1)` `Map` merge), added a 7-day Series Fast-Path + giant-show protection (`>500` episodes), and batched catalog Supabase lookups (`id=in.(...)`).
+- **Version Parity**:
+  - Synchronized `v2.0.0` across `package.json`, `Header.tsx`, `layout.tsx`, `turkify-api-worker`, and `CHANGELOG.md`.
+
+---
+
 ## [1.3.2] - 2026-12-10
 
 ### Changed & Optimized

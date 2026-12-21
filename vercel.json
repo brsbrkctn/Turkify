@@ -1,9 +1,38 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [
+  "cleanUrls": true,
+  "rewrites": [
     {
-      "path": "/api/keep-alive",
-      "schedule": "0 4 * * *"
+      "source": "/manifest.json",
+      "destination": "https://turkify-api.berkecetin.workers.dev/manifest.json"
+    },
+    {
+      "source": "/catalog/:path*",
+      "destination": "https://turkify-api.berkecetin.workers.dev/catalog/:path*"
+    },
+    {
+      "source": "/meta/:path*",
+      "destination": "https://turkify-api.berkecetin.workers.dev/meta/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://turkify-api.berkecetin.workers.dev/api/:path*"
+    },
+    {
+      "source": "/:config/manifest.json",
+      "destination": "https://turkify-api.berkecetin.workers.dev/:config/manifest.json"
+    },
+    {
+      "source": "/:config/catalog/:path*",
+      "destination": "https://turkify-api.berkecetin.workers.dev/:config/catalog/:path*"
+    },
+    {
+      "source": "/:config/meta/:path*",
+      "destination": "https://turkify-api.berkecetin.workers.dev/:config/meta/:path*"
+    },
+    {
+      "source": "/:config/configure",
+      "destination": "/configure.html"
     }
   ]
 }

@@ -31,8 +31,14 @@ export function Configurator({ initialConfiguration }: ConfiguratorProps = {}) {
       setOrigin(window.location.origin);
     }
 
+    const pathConfigMatch =
+      typeof window !== "undefined"
+        ? window.location.pathname.match(/^\/([^/]+)\/configure\/?$/)
+        : null;
+
     const configToParse =
       initialConfiguration ||
+      (pathConfigMatch ? decodeURIComponent(pathConfigMatch[1]) : "") ||
       (typeof window !== "undefined" && window.location.search
         ? window.location.search.slice(1)
         : "");
