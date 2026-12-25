@@ -1,4 +1,5 @@
 import { AddonConfig, StremioManifest } from "./types";
+import packageMetadata from "../../package.json";
 
 export function getManifest(baseUrl?: string, config?: AddonConfig): StremioManifest {
   const origin = baseUrl || "https://turkify-addon.vercel.app";
@@ -42,7 +43,7 @@ export function getManifest(baseUrl?: string, config?: AddonConfig): StremioMani
 
   return {
     id: "org.brsbrkctn.turkify",
-    version: "2.0.1",
+    version: packageMetadata.version,
     name: "Turkify (Türkçe)",
     description:
       "Stremio ve Nuvio için film, dizi ve bölüm açıklamalarını otomatik Türkçe'ye çevirip sunan yüksek hızlı meta eklentisi.",

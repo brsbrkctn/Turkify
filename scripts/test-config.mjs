@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { parseConfig, encodeConfig } from '../src/lib/config-helper.ts';
+import { getManifest } from '../src/lib/manifest.ts';
+
+const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
+assert.equal(getManifest().version, packageVersion);
+if (existsSync('out/index.html')) {
+  const html = readFileSync('out/index.html', 'utf8');
+  assert.ok(html.replace(/<!--.*?-->/g, '').includes('v' + packageVersion), 'static release badge');
+  assert.ok(html.includes('"softwareVersion":"' + packageVersion + '"'), 'static structured application version');
+}
 
 const options = {keepOriginalTitle:false, translateEpisodes:false, enrichTmdbMedia:false, enableCatalogs:false};
 assert.deepEqual(parseConfig(encodeConfig(options)), options);

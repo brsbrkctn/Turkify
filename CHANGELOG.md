@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Resolve configured installer pages through extensionless static rewrites.
 - Prevent malformed and oversized configuration fragments from breaking installer hydration.
 - Add local configuration and static route regression checks.
+- Derive the web badge, structured application metadata and local addon manifest from the package version to keep release metadata synchronized.
 - Refresh cross-spawn and constrain Next PostCSS to a patched compatible 8.x release.
 
 ## [2.0.0] - 2026-12-21
