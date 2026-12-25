@@ -19,6 +19,12 @@ assert.deepEqual(parseConfig('x'.repeat(4097)), {});
 assert.equal(parseConfig('keepOriginalTitle=false').keepOriginalTitle,false);
 const config = JSON.parse(readFileSync('vercel.json','utf8'));
 assert.equal(config.cleanUrls,true);
+assert.equal(config.headers.length,2);
+for(const source of ['/manifest.json','/:config/manifest.json']) {
+  const rule=config.headers.find(x => x.source === source);
+  assert.deepEqual(rule.headers,[{key:'Vercel-CDN-Cache-Control',value:'public, max-age=900, must-revalidate'}]);
+  assert.ok(config.rewrites.find(x=>x.source===source).destination.startsWith('https://turkify-api.berkecetin.workers.dev/'));
+}
 assert.equal(config.rewrites.find(x => x.source === '/:config/configure').destination,'/configure');
 if (existsSync('out')) assert.ok(existsSync('out/configure.html') || existsSync('out/configure/index.html'));
 console.log('Configuration parser and static rewrite checks passed.');

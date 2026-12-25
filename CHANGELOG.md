@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.2] - 2026-12-25
+
+### Fixed
+- Limit Vercel caching of default and configured addon manifests to 15 minutes while leaving other Ghost Bridge routes unchanged.
+- Match the compatible Worker manifest and catalog route patch version.
+
 ## [2.0.1] - 2026-12-25
 
 ### Fixed

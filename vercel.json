@@ -35,5 +35,25 @@
       "source": "/:config/configure",
       "destination": "/configure"
     }
+  ],
+  "headers": [
+    {
+      "source": "/manifest.json",
+      "headers": [
+        {
+          "key": "Vercel-CDN-Cache-Control",
+          "value": "public, max-age=900, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/:config/manifest.json",
+      "headers": [
+        {
+          "key": "Vercel-CDN-Cache-Control",
+          "value": "public, max-age=900, must-revalidate"
+        }
+      ]
+    }
   ]
 }
