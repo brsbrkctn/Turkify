@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import packageMetadata from "../../package.json";
 import "./globals.css";
 
 const inter = Inter({
@@ -82,7 +83,7 @@ const softwareSchema = {
     "Stremio ve Nuvio için film, dizi ve bölüm açıklamalarını otomatik Türkçe'ye çevirip yüksek hızda sunan açık kaynak eklenti.",
   url: "https://turkify-addon.vercel.app",
   image: "https://turkify-addon.vercel.app/logo.png",
-  softwareVersion: "2.0.0",
+  softwareVersion: packageMetadata.version,
   author: {
     "@type": "Person",
     name: "Barış Berke Çetin",
