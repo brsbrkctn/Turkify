@@ -1,6 +1,6 @@
 {
   "name": "turkify",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Turkish metadata and overview provider addon for Stremio and Nuvio",
   "private": true,
   "scripts": {
