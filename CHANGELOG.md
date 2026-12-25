@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.0.1] - 2026-12-25
+
+### Fixed
+- Resolve configured installer pages through extensionless static rewrites.
+- Prevent malformed and oversized configuration fragments from breaking installer hydration.
+- Add local configuration and static route regression checks.
+- Refresh cross-spawn and constrain Next PostCSS to a patched compatible 8.x release.
+
 ## [2.0.0] - 2026-12-21
 
 ### Changed — Ghost Bridge v2 (Zero-CPU Static Vercel + Cloudflare Workers API)

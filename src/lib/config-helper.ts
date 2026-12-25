@@ -1,7 +1,8 @@
 import { AddonConfig } from "./types";
 
-export function parseConfig(configParam?: string): AddonConfig {
-  if (!configParam) return {};
+export function parseConfig(configParam?: string, depth = 0): AddonConfig {
+  if (!configParam || configParam.length > 4096 || depth > 3) return {};
+  try { configParam = decodeURIComponent(configParam); } catch { return {}; }
 
   try {
     let decoded = "";
@@ -14,7 +15,7 @@ export function parseConfig(configParam?: string): AddonConfig {
     }
 
     const parsed = JSON.parse(decoded);
-    if (typeof parsed === "object" && parsed !== null) {
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return {
         keepOriginalTitle:
           parsed.keepOriginalTitle !== undefined
@@ -34,7 +35,7 @@ export function parseConfig(configParam?: string): AddonConfig {
   try {
     const params = new URLSearchParams(configParam);
     if (params.has("config")) {
-      return parseConfig(params.get("config") || undefined);
+      return parseConfig(params.get("config") || undefined, depth + 1);
     }
     const hasKot = params.has("keepOriginalTitle");
     const hasTt = params.has("turkishTitle");

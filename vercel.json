@@ -33,7 +33,7 @@
     },
     {
       "source": "/:config/configure",
-      "destination": "/configure.html"
+      "destination": "/configure"
     }
   ]
 }

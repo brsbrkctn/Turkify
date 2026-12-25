@@ -38,7 +38,7 @@ export function Configurator({ initialConfiguration }: ConfiguratorProps = {}) {
 
     const configToParse =
       initialConfiguration ||
-      (pathConfigMatch ? decodeURIComponent(pathConfigMatch[1]) : "") ||
+      (pathConfigMatch ? pathConfigMatch[1] : "") ||
       (typeof window !== "undefined" && window.location.search
         ? window.location.search.slice(1)
         : "");
